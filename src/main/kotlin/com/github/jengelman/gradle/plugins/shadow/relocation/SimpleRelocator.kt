@@ -180,6 +180,8 @@ constructor(
   }
 
   private companion object {
+    val trailingWildcardRegex = "[./][*]+$".toRegex()
+
     fun normalizePatterns(patterns: Collection<String>?) = buildSet {
       patterns ?: return@buildSet
       for (pattern in patterns) {
@@ -259,7 +261,6 @@ constructor(
       if (patternPrefix.isEmpty()) return emptySet()
       val result = mutableSetOf<String>()
       val dotPrefix = patternPrefix.replace('/', '.')
-      val trailingWildcardRegex = "[./][*]+$".toRegex()
 
       for (pat in patterns) {
         val dotPat = pat.replace('/', '.')
