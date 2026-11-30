@@ -35,7 +35,7 @@ public open class Log4j2PluginsCacheFileTransformer : ResourceTransformer {
   private val categories = sortedMapOf<String, SortedMap<String, PluginEntry>>()
 
   /** [Relocator] instances to share across the transformation stages. */
-  private val tempRelocators = mutableListOf<Relocator>()
+  private val tempRelocators = linkedSetOf<Relocator>()
 
   /** Whether any dat file is collected, even if it contains no plugins. */
   private var hasDatFile = false
@@ -89,6 +89,7 @@ public open class Log4j2PluginsCacheFileTransformer : ResourceTransformer {
       output.flush()
     }
     categories.clear()
+    tempRelocators.clear()
     hasDatFile = false
   }
 
