@@ -31,9 +31,16 @@ internal class OrderedParallelWriter(private val scope: CoroutineScope) {
     }
   }
 
-  /** Queues [write] in submission order. It runs on the caller thread when its turn comes. */
+  /**
+   * Runs [write] immediately on the caller thread if no writes are queued, or queues it in
+   * submission order otherwise.
+   */
   fun submitDirect(write: () -> Unit) {
-    enqueue(write)
+    if (pendingWrites.isEmpty()) {
+      write()
+    } else {
+      enqueue(write)
+    }
   }
 
   fun flush() {
