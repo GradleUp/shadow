@@ -200,6 +200,8 @@ internal constructor(
               if (transform(fileDetails, relocated)) return
               relocated
             }
+          // Flush instead of using `submitDirect`: `CopyActionProcessingStream` may close the
+          // underlying stream once `processFile` returns, so `fileDetails.copyTo` must run now.
           parallelWriter.flush()
           runForEntry(fileDetails) { fileDetails.writeToZip(relocated) }
         }
