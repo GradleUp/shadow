@@ -1,12 +1,16 @@
 package com.github.jengelman.gradle.plugins.shadow.tasks
 
+import assertk.all
 import assertk.assertFailure
 import assertk.assertThat
+import assertk.assertions.contains
 import assertk.assertions.hasMessage
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isLessThan
 import assertk.assertions.isTrue
+import assertk.assertions.prop
 import com.github.jengelman.gradle.plugins.shadow.internal.createZipOutputStream
 import com.github.jengelman.gradle.plugins.shadow.internal.remapClass
 import com.github.jengelman.gradle.plugins.shadow.relocation.Relocator
@@ -144,6 +148,34 @@ class ShadowCopyActionTest {
   }
 
   @Test
+  fun attributesParallelRemappingErrorToFailingEntry() {
+    val zipFile = tempDir.resolve("output.jar")
+    val action =
+      ShadowCopyAction(
+        zipFile = zipFile,
+        relocators = setOf(SimpleRelocator("com.example", "relocated.example")),
+      )
+
+    val validBytes = requireResourceAsPath(classEntry).readBytes()
+    val corruptBytes = byteArrayOf(0xCA.toByte(), 0xFE.toByte(), 0xBA.toByte())
+    val stream = CopyActionProcessingStream { streamAction ->
+      streamAction.processFile(dummyDetails("com/example/BadClass.class", corruptBytes))
+      // Submit enough valid classes to trigger sliding-window eviction of BadClass.class.
+      for (i in 1..150) {
+        streamAction.processFile(dummyDetails("com/example/Class$i.class", validBytes))
+      }
+    }
+
+    assertFailure { action.execute(stream) }
+      .prop(Throwable::stackTraceToString)
+      .all {
+        contains("Could not add file 'com/example/BadClass.class' to ZIP '$zipFile'.")
+        contains("Error in ASM processing class com/example/BadClass.class")
+        transform { it.contains("Could not add file 'com/example/Class") }.isFalse()
+      }
+  }
+
+  @Test
   fun parallelRemappingFasterThanSequential() {
     val relocators = setOf(SimpleRelocator("com.example", "relocated.example"))
     val rawBytes = requireResourceAsPath(classEntry).readBytes()
@@ -222,4 +254,6 @@ private fun dummyDetails(
 
     override fun getPermissions(): FilePermissions =
       DefaultFilePermissions(UnixStat.DEFAULT_FILE_PERM)
+
+    override fun toString(): String = "file '$path'"
   }
