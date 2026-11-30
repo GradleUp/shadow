@@ -145,14 +145,10 @@ internal constructor(
     }
 
     override fun processFile(details: FileCopyDetailsInternal) {
-      try {
-        if (details.isDirectory) {
-          visitedDirs[details.path] = details
-        } else {
-          visitFile(details)
-        }
-      } catch (e: Exception) {
-        gradleError("Could not add $details to ZIP '$zipFile'.", e)
+      if (details.isDirectory) {
+        visitedDirs[details.path] = details
+      } else {
+        visitFile(details)
       }
     }
 
@@ -160,29 +156,50 @@ internal constructor(
       val path = fileDetails.path
       when {
         path.endsWith(".class") -> {
-          if (isUnused(path)) return
+          if (runForEntry(fileDetails) { isUnused(path) }) return
           if (relocators.isEmpty()) {
-            fileDetails.writeToZip(path)
+            runForEntry(fileDetails) { fileDetails.writeToZip(path) }
           } else {
-            // Temporarily remove the multi-release prefix.
-            val multiReleasePrefix = multiReleaseRegex.find(path)?.value.orEmpty()
-            val pathSuffix = path.removePrefix(multiReleasePrefix)
-            val relocatedPath = multiReleasePrefix + relocators.relocatePath(pathSuffix)
-            val rawBytes = fileDetails.readBytes()
+            val detailDescription = fileDetails.toString()
+            val (relocatedPath, rawBytes) =
+              runForEntry(fileDetails) {
+                // Temporarily remove the multi-release prefix.
+                val multiReleasePrefix = multiReleaseRegex.find(path)?.value.orEmpty()
+                val pathSuffix = path.removePrefix(multiReleasePrefix)
+                val relocatedPath = multiReleasePrefix + relocators.relocatePath(pathSuffix)
+                relocatedPath to fileDetails.readBytes()
+              }
             parallelWriter.submit(
-              compute = { rawBytes.remapClass(relocators = relocators, path = path) },
-              write = { fileDetails.writeToZip(relocatedPath, it) },
+              compute = {
+                runForEntry(detailDescription) {
+                  rawBytes.remapClass(relocators = relocators, path = path)
+                }
+              },
+              write = {
+                runForEntry(detailDescription) { fileDetails.writeToZip(relocatedPath, it) }
+              },
             )
           }
         }
         else -> {
-          val relocated = relocators.relocatePath(path)
-          if (transform(fileDetails, relocated)) return
+          val relocated =
+            runForEntry(fileDetails) {
+              val relocated = relocators.relocatePath(path)
+              if (transform(fileDetails, relocated)) return
+              relocated
+            }
           parallelWriter.flush()
-          fileDetails.writeToZip(relocated)
+          runForEntry(fileDetails) { fileDetails.writeToZip(relocated) }
         }
       }
     }
+
+    private inline fun <T> runForEntry(details: Any, action: () -> T): T =
+      try {
+        action()
+      } catch (e: Exception) {
+        gradleError("Could not add $details to ZIP '$zipFile'.", e)
+      }
 
     private fun isUnused(classPath: String): Boolean {
       val className = classPath.substringBeforeLast(".").replace('/', '.')
