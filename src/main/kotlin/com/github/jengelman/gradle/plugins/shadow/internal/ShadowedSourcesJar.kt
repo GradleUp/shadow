@@ -40,7 +40,7 @@ internal fun generateSourcesJar(
       val sourcesJars =
         includedSourcesJars
           .filter { it.exists() && it.isFile }
-          .sortedWith(compareBy<File>({ it.name }, { it.path }))
+          .sortedWith(compareBy(File::getName, File::invariantSeparatorsPath))
 
       val visitedFiles = mutableSetOf<String>()
       val sourceToClasses =
