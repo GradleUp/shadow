@@ -171,14 +171,19 @@ internal constructor(
             runForEntry(fileDetails) { fileDetails.writeToZip(path) }
           } else {
             val detailDescription = fileDetails.toString()
-            val (relocatedPath, rawBytes) =
-              runForEntry(fileDetails) {
-                // Temporarily remove the multi-release prefix.
-                val multiReleasePrefix = multiReleaseRegex.find(path)?.value.orEmpty()
-                val pathSuffix = path.removePrefix(multiReleasePrefix)
-                val relocatedPath = multiReleasePrefix + relocators.relocatePath(pathSuffix)
-                relocatedPath to fileDetails.readBytes()
-              }
+            var relocatedPath = ""
+            var rawBytes = ByteArray(0)
+            var lastModified = 0L
+            var unixMode = UnixMode.file()
+            runForEntry(fileDetails) {
+              // Temporarily remove the multi-release prefix.
+              val multiReleasePrefix = multiReleaseRegex.find(path)?.value.orEmpty()
+              val pathSuffix = path.removePrefix(multiReleasePrefix)
+              relocatedPath = multiReleasePrefix + relocators.relocatePath(pathSuffix)
+              rawBytes = fileDetails.readBytes()
+              lastModified = fileDetails.lastModified
+              unixMode = UnixMode.file(fileDetails.permissions.toUnixNumeric())
+            }
             parallelWriter.submit(
               compute = {
                 runForEntry(detailDescription) {
@@ -186,7 +191,14 @@ internal constructor(
                 }
               },
               write = {
-                runForEntry(detailDescription) { fileDetails.writeToZip(relocatedPath, it) }
+                runForEntry(detailDescription) {
+                  writeToZip(
+                    entryName = relocatedPath,
+                    lastModified = lastModified,
+                    unixMode = unixMode,
+                    bytes = it,
+                  )
+                }
               },
             )
           }
@@ -231,7 +243,7 @@ internal constructor(
       return true
     }
 
-    private fun FileCopyDetails.writeToZip(entryName: String, bytes: ByteArray? = null) {
+    private fun FileCopyDetails.writeToZip(entryName: String) {
       zipOutStr.writeEntry(
         name = entryName,
         isPreserveFileTimestamps = isPreserveFileTimestamps,
@@ -239,11 +251,23 @@ internal constructor(
         lastModified = lastModified,
         unixMode = UnixMode.file(permissions.toUnixNumeric()),
       ) {
-        if (bytes == null) {
-          copyTo(this)
-        } else {
-          write(bytes)
-        }
+        copyTo(this)
+      }
+    }
+
+    private fun writeToZip(
+      entryName: String,
+      lastModified: Long,
+      unixMode: UnixMode,
+      bytes: ByteArray,
+    ) {
+      zipOutStr.writeEntry(
+        name = entryName,
+        preserveLastModified = isPreserveFileTimestamps,
+        lastModified = lastModified,
+        unixMode = unixMode,
+      ) {
+        write(bytes)
       }
     }
   }
