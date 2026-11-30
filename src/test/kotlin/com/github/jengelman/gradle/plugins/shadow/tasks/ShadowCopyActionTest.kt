@@ -176,6 +176,40 @@ class ShadowCopyActionTest {
   }
 
   @Test
+  fun doesNotAccessFileCopyDetailsAfterProcessFileReturns() {
+    val zipFile = tempDir.resolve("output.jar")
+    val action =
+      ShadowCopyAction(
+        zipFile = zipFile,
+        relocators = setOf(SimpleRelocator("com.example", "relocated.example")),
+      )
+
+    val rawBytes = requireResourceAsPath(classEntry).readBytes()
+    val stream = CopyActionProcessingStream { streamAction ->
+      for (i in 1..20) {
+        var closed = false
+        val details =
+          object : FileCopyDetailsInternal by dummyDetails("com/example/Class$i.class", rawBytes) {
+            override fun getLastModified(): Long {
+              check(!closed) { "FileCopyDetails accessed after processFile returned" }
+              return 0L
+            }
+
+            override fun getPermissions(): FilePermissions {
+              check(!closed) { "FileCopyDetails accessed after processFile returned" }
+              return DefaultFilePermissions(UnixStat.DEFAULT_FILE_PERM)
+            }
+          }
+        streamAction.processFile(details)
+        closed = true
+      }
+    }
+
+    val result = action.execute(stream)
+    assertThat(result.didWork).isTrue()
+  }
+
+  @Test
   fun parallelRemappingFasterThanSequential() {
     val relocators = setOf(SimpleRelocator("com.example", "relocated.example"))
     val rawBytes = requireResourceAsPath(classEntry).readBytes()
