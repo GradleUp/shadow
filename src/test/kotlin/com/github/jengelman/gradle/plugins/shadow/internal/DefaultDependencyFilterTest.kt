@@ -2,14 +2,22 @@ package com.github.jengelman.gradle.plugins.shadow.internal
 
 import assertk.assertFailure
 import assertk.assertThat
+import assertk.assertions.containsOnly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isTrue
 import assertk.assertions.messageContains
 import com.github.jengelman.gradle.plugins.shadow.util.noOpDelegate
+import java.nio.file.Path
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.io.path.createParentDirectories
+import kotlin.io.path.outputStream
+import kotlin.io.path.writeText
 import org.gradle.api.artifacts.ResolvedDependency
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
@@ -51,6 +59,69 @@ class DefaultDependencyFilterTest {
     assertFailure { filter.project(42) }
       .isInstanceOf<IllegalArgumentException>()
       .messageContains("Unsupported notation type: class java.lang.Integer")
+  }
+
+  @Test
+  fun resolveSourcesJarsRespectsFilterAndTransitiveDependencies(@TempDir tempDir: Path) {
+    fun publishModule(
+      artifact: String,
+      dependenciesXml: String = "",
+    ) {
+      val dir = tempDir.resolve("my/$artifact/1.0")
+      dir.resolve("$artifact-1.0.pom").apply {
+        createParentDirectories()
+        writeText(
+          """
+          |<project xmlns="http://maven.apache.org/POM/4.0.0">
+          |  <modelVersion>4.0.0</modelVersion>
+          |  <groupId>my</groupId>
+          |  <artifactId>$artifact</artifactId>
+          |  <version>1.0</version>
+          |  <dependencies>$dependenciesXml</dependencies>
+          |</project>
+          """
+            .trimMargin(),
+        )
+      }
+      for (suffix in listOf("", "-sources")) {
+        ZipOutputStream(dir.resolve("$artifact-1.0$suffix.jar").outputStream()).use { zos ->
+          zos.putNextEntry(ZipEntry("$artifact$suffix.txt"))
+          zos.write(artifact.toByteArray())
+          zos.closeEntry()
+        }
+      }
+    }
+
+    val depShared =
+      """
+      |<dependency>
+      |  <groupId>my</groupId>
+      |  <artifactId>shared</artifactId>
+      |  <version>1.0</version>
+      |</dependency>
+      """
+        .trimMargin()
+    publishModule("shared")
+    publishModule("a", depShared)
+    publishModule("b", depShared)
+
+    val testProject = ProjectBuilder.builder().build()
+    testProject.plugins.apply("java")
+    testProject.repositories.maven { it.url = tempDir.toUri() }
+    val config = testProject.configurations.getByName("runtimeClasspath")
+    testProject.dependencies.add("implementation", "my:a:1.0")
+    testProject.dependencies.add("implementation", "my:b:1.0")
+
+    val defaultFilter = testProject.objects.newInstance(DefaultDependencyFilter::class.java)
+    assertThat(defaultFilter.resolveSourcesJars(listOf(config)).files.map { it.name })
+      .containsOnly("a-1.0-sources.jar", "b-1.0-sources.jar", "shared-1.0-sources.jar")
+
+    val excludingFilter =
+      testProject.objects.newInstance(DefaultDependencyFilter::class.java).apply {
+        exclude(dependency("my:b:1.0"))
+      }
+    assertThat(excludingFilter.resolveSourcesJars(listOf(config)).files.map { it.name })
+      .containsOnly("a-1.0-sources.jar", "shared-1.0-sources.jar")
   }
 
   private companion object {
