@@ -346,7 +346,10 @@ class KotlinPluginsTest : BasePluginTest() {
   @Test
   fun generateSourcesJarByDefaultInKmp() {
     val stdlib = compileOnlyStdlib(true)
+    writeClass(sourceSet = "commonMain", jvmLang = JvmLang.Kotlin, className = "CommonMain")
     writeClass(sourceSet = "jvmMain", jvmLang = JvmLang.Kotlin, className = "JvmMain")
+    path("src/commonMain/resources/common.txt").writeText("common resource")
+    path("src/jvmMain/resources/jvm.txt").writeText("jvm resource")
     projectScript.appendText(
       """
       |kotlin {
@@ -367,7 +370,10 @@ class KotlinPluginsTest : BasePluginTest() {
 
     assertThat(outputShadowedSourcesJar).useAll {
       containsOnly(
+        "common.txt",
+        "jvm.txt",
         "my/",
+        "my/CommonMain.kt",
         "my/JvmMain.kt",
         "META-INF/",
         "META-INF/MANIFEST.MF",
