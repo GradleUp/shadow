@@ -136,6 +136,47 @@ class ShadowedSourcesJarTest {
   }
 
   @Test
+  fun sortsIncludedSourcesJarsByNameIndependentOfParentPath() {
+    val jarA =
+      tempDir.resolve("z-cache/a-sources.jar").apply {
+        createParentDirectories()
+        ZipOutputStream(toFile()).use { zos ->
+          zos.writeEntry("a/A.java") { write("package a;\nclass A {}".toByteArray()) }
+          zos.writeEntry("shared/Shared.java") { write("from a".toByteArray()) }
+        }
+      }
+    val jarB =
+      tempDir.resolve("a-cache/b-sources.jar").apply {
+        createParentDirectories()
+        ZipOutputStream(toFile()).use { zos ->
+          zos.writeEntry("b/B.java") { write("package b;\nclass B {}".toByteArray()) }
+          zos.writeEntry("shared/Shared.java") { write("from b".toByteArray()) }
+        }
+      }
+
+    val outputJar = tempDir.resolve("output-sources.jar")
+    generateSourcesJar(
+      sourcesJarFile = outputJar.toFile(),
+      sourceSetsSourceDirs = testObjectFactory.fileCollection(),
+      includedSourcesJars = listOf(jarB.toFile(), jarA.toFile()),
+    )
+
+    assertThat(JarPath(outputJar)).useAll {
+      containsExactly(
+        "META-INF/MANIFEST.MF",
+        "a/A.java",
+        "shared/Shared.java",
+        "b/B.java",
+        "META-INF/",
+        "a/",
+        "shared/",
+        "b/",
+      )
+      getContent("shared/Shared.java").isEqualTo("from a")
+    }
+  }
+
+  @Test
   fun respectsExcludedDirectory() {
     val srcDir = tempDir.resolve("src").createDirectories()
     srcDir.resolve("Excluded.java").writeText("public class Excluded {}")
