@@ -31,7 +31,7 @@ val enableNoImplicitLookupInParentProjects: String
 private val isolatedProjectsFlag: String
   get() =
     when {
-      GradleVersion.version(TEST_GRADLE_VERSION) >= GradleVersion.version("9.7.0-rc-1") ->
+      GradleVersion.version(TEST_GRADLE_VERSION) >= GradleVersion.version("9.7.0") ->
         "--isolated-projects"
       else -> "-Dorg.gradle.unsafe.isolated-projects=true"
     }

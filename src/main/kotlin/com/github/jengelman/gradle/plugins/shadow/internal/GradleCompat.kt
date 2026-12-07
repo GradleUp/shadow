@@ -71,7 +71,7 @@ internal fun Project.addBuildScanCustomValues() {
 
 /** TODO: this could be removed after bumping the min Gradle requirement to 9.9 or above. */
 internal fun <T : Any> Project.absentProviderCompat(): Provider<T> =
-  if (GradleVersion.current() >= GradleVersion.version("9.9")) {
+  if (GradleVersion.current() >= GradleVersion.version("9.9.0")) {
     providers.absent()
   } else {
     provider { null }
