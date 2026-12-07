@@ -17,11 +17,13 @@ private val testKitDir by lazy {
   Path(gradleUserHome, "testkit")
 }
 
+val testGradleVersion: GradleVersion = GradleVersion.version(TEST_GRADLE_VERSION)
+
 // TODO: this could be inlined after bumping the min Gradle requirement to 9.6 or above.
 val enableNoImplicitLookupInParentProjects: String
   get() =
     when {
-      GradleVersion.version(TEST_GRADLE_VERSION) >= GradleVersion.version("9.6.0") ->
+      testGradleVersion >= GradleVersion.version("9.6.0") ->
         "enableFeaturePreview 'NO_IMPLICIT_LOOKUP_IN_PARENT_PROJECTS'"
       else -> ""
     }
@@ -31,8 +33,7 @@ val enableNoImplicitLookupInParentProjects: String
 private val isolatedProjectsFlag: String
   get() =
     when {
-      GradleVersion.version(TEST_GRADLE_VERSION) >= GradleVersion.version("9.7.0") ->
-        "--isolated-projects"
+      testGradleVersion >= GradleVersion.version("9.7.0") -> "--isolated-projects"
       else -> "-Dorg.gradle.unsafe.isolated-projects=true"
     }
 

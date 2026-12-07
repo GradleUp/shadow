@@ -2,9 +2,11 @@ package com.github.jengelman.gradle.plugins.shadow
 
 import assertk.assertThat
 import assertk.assertions.contains
+import assertk.assertions.each
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEmpty
 import assertk.assertions.isNotEqualTo
+import assertk.assertions.prop
 import assertk.fail
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar.Companion.CONSTANT_TIME_FOR_ZIP_ENTRIES
 import com.github.jengelman.gradle.plugins.shadow.testkit.classLoader
@@ -15,11 +17,21 @@ import com.github.jengelman.gradle.plugins.shadow.testkit.isAssignableFrom
 import com.github.jengelman.gradle.plugins.shadow.testkit.loadClass
 import com.github.jengelman.gradle.plugins.shadow.testkit.requireResourceAsPath
 import com.github.jengelman.gradle.plugins.shadow.testkit.runMain
+import com.github.jengelman.gradle.plugins.shadow.testkit.testGradleVersion
+import com.github.jengelman.gradle.plugins.shadow.testkit.toEntries
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.jar.JarEntry
 import kotlin.io.path.appendText
+import kotlin.io.path.createDirectories
 import kotlin.io.path.readBytes
 import kotlin.io.path.writeText
 import kotlin.time.Duration.Companion.seconds
+import org.gradle.util.GradleVersion
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.EnabledIf
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
@@ -352,6 +364,48 @@ class RelocationTest : BasePluginTest() {
           }
         }
       }
+    }
+  }
+
+  @EnabledIf("isReproducibleFileTimestampSupported")
+  @Test
+  fun honorReproducibleFileTimestamp() {
+    val timestamp = Instant.ofEpochSecond(1_248_072_216).toEpochMilli()
+    val expectedTime =
+      LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneOffset.UTC)
+        .atZone(ZoneId.systemDefault())
+        .toInstant()
+        .toEpochMilli()
+
+    writeClass(withImports = true)
+    path("src/main/resources/META-INF/services/my.Service").apply {
+      parent.createDirectories()
+      writeText("my.Main\n")
+    }
+    projectScript.appendText(
+      """
+      |dependencies {
+      |  implementation 'junit:junit:3.8.2'
+      |}
+      |$shadowJarTask {
+      |  enableAutoRelocation = true
+      |  generateSourcesJar = true
+      |  mergeServiceFiles()
+      |  reproducibleFileTimestamp = $timestamp
+      |}
+      """
+        .trimMargin(),
+    )
+
+    runWithSuccess(shadowJarPath)
+
+    assertThat(outputShadowedJar).useAll {
+      toEntries().isNotEmpty()
+      toEntries().each { it.prop(JarEntry::getTime).isEqualTo(expectedTime) }
+    }
+    assertThat(outputShadowedSourcesJar).useAll {
+      toEntries().isNotEmpty()
+      toEntries().each { it.prop(JarEntry::getTime).isEqualTo(expectedTime) }
     }
   }
 
@@ -808,5 +862,10 @@ class RelocationTest : BasePluginTest() {
         Arguments.of(false, true),
         Arguments.of(true, true),
       )
+
+    // TODO: this could be removed after bumping the min Gradle requirement to 9.7 or above.
+    @JvmStatic
+    fun isReproducibleFileTimestampSupported(): Boolean =
+      testGradleVersion >= GradleVersion.version("9.7.0")
   }
 }

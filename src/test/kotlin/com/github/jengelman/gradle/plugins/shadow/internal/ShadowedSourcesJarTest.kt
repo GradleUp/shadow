@@ -1,9 +1,14 @@
 package com.github.jengelman.gradle.plugins.shadow.internal
 
+import assertk.assertFailure
 import assertk.assertThat
+import assertk.assertions.each
+import assertk.assertions.hasMessage
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isInstanceOf
 import assertk.assertions.isTrue
+import assertk.assertions.prop
 import com.github.jengelman.gradle.plugins.shadow.relocation.Relocator
 import com.github.jengelman.gradle.plugins.shadow.relocation.SimpleRelocator
 import com.github.jengelman.gradle.plugins.shadow.testkit.JarPath
@@ -11,16 +16,20 @@ import com.github.jengelman.gradle.plugins.shadow.testkit.containsExactly
 import com.github.jengelman.gradle.plugins.shadow.testkit.containsOnly
 import com.github.jengelman.gradle.plugins.shadow.testkit.getBytes
 import com.github.jengelman.gradle.plugins.shadow.testkit.getContent
+import com.github.jengelman.gradle.plugins.shadow.testkit.toEntries
 import com.github.jengelman.gradle.plugins.shadow.testkit.useAll
 import com.github.jengelman.gradle.plugins.shadow.util.testObjectFactory
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
+import java.time.Instant
+import java.util.jar.JarEntry
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createParentDirectories
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 import org.apache.tools.zip.ZipOutputStream
+import org.gradle.api.InvalidUserDataException
 import org.gradle.api.file.FileCollection
 import org.gradle.api.tasks.bundling.ZipEntryCompression
 import org.junit.jupiter.api.Test
@@ -316,6 +325,61 @@ class ShadowedSourcesJarTest {
       }
     }
   }
+
+  @Test
+  fun reproducibleFileTimestampAppliesToAllSourcesJarEntries() {
+    val timestamp = Instant.ofEpochSecond(1_248_072_216).toEpochMilli()
+    val expectedTime =
+      computeReproducibleTimestamp(
+        isPreserveFileTimestamps = false,
+        reproducibleFileTimestamp = timestamp,
+      )
+    val srcDir =
+      tempDir.resolve("src").apply {
+        resolve("com/example").createDirectories()
+        resolve("com/example/Main.java").writeText("package com.example;\npublic class Main {}")
+        resolve("com/example/data.txt").writeText("hello")
+      }
+    val outputJar = tempDir.resolve("reproducible-sources.jar")
+
+    generateSourcesJar(
+      sourcesJarFile = outputJar.toFile(),
+      sourceSetsSourceDirs = testObjectFactory.fileCollection().from(srcDir),
+      isPreserveFileTimestamps = false,
+      reproducibleFileTimestamp = timestamp,
+    )
+
+    assertThat(JarPath(outputJar)).useAll {
+      containsExactly(
+        "META-INF/MANIFEST.MF",
+        "com/example/Main.java",
+        "com/example/data.txt",
+        "META-INF/",
+        "com/",
+        "com/example/",
+      )
+      toEntries().each { it.prop(JarEntry::getTime).isEqualTo(expectedTime) }
+    }
+  }
+
+  @Test
+  fun reproducibleFileTimestampFailsWhenPreserveFileTimestampsIsTrue() {
+    val srcDir = tempDir.resolve("src").createDirectories()
+    val outputJar = tempDir.resolve("invalid-sources.jar")
+
+    assertFailure {
+        generateSourcesJar(
+          sourcesJarFile = outputJar.toFile(),
+          sourceSetsSourceDirs = testObjectFactory.fileCollection().from(srcDir),
+          isPreserveFileTimestamps = true,
+          reproducibleFileTimestamp = Instant.ofEpochSecond(1_248_072_216).toEpochMilli(),
+        )
+      }
+      .isInstanceOf<InvalidUserDataException>()
+      .hasMessage(
+        "The reproducible file timestamp property cannot be used when the preserve file timestamps property is set to true",
+      )
+  }
 }
 
 private fun generateSourcesJar(
@@ -324,6 +388,8 @@ private fun generateSourcesJar(
   includedSourcesJars: Iterable<File> = emptyList(),
   relocators: Iterable<Relocator> = emptyList(),
   metadataCharset: String? = null,
+  isPreserveFileTimestamps: Boolean = true,
+  reproducibleFileTimestamp: Long? = null,
 ) =
   generateSourcesJar(
     sourcesJarFile = sourcesJarFile,
@@ -339,5 +405,6 @@ private fun generateSourcesJar(
     dependencies = emptyList(),
     relocators = relocators,
     unusedClasses = emptySet(),
-    isPreserveFileTimestamps = true,
+    isPreserveFileTimestamps = isPreserveFileTimestamps,
+    reproducibleFileTimestamp = reproducibleFileTimestamp,
   )

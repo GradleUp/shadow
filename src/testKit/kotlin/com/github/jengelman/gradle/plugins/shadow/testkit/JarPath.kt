@@ -13,6 +13,7 @@ import java.io.PrintStream
 import java.net.URLClassLoader
 import java.nio.file.Path
 import java.util.ServiceLoader
+import java.util.jar.JarEntry
 import java.util.jar.JarFile
 import java.util.zip.ZipFile
 
@@ -55,22 +56,24 @@ fun Assert<JarPath>.getMainAttr(name: String) = transform { it.getMainAttr(name)
  * Ensures the JAR contains at least the specified entries. Commonly used with [containsNone] to
  * verify additional constraints.
  */
-fun Assert<JarPath>.containsAtLeast(vararg entries: String) = toEntries().containsAtLeast(*entries)
+fun Assert<JarPath>.containsAtLeast(vararg entries: String) =
+  toEntryNames().containsAtLeast(*entries)
 
 /**
  * Ensures the JAR does not contain any of the specified entries. Commonly used with
  * [containsAtLeast] for stricter checks.
  */
-fun Assert<JarPath>.containsNone(vararg entries: String) = toEntries().containsNone(*entries)
+fun Assert<JarPath>.containsNone(vararg entries: String) = toEntryNames().containsNone(*entries)
 
 /**
  * Ensures the JAR contains only the specified entries. Used alone, without [containsAtLeast] or
  * [containsNone].
  */
-fun Assert<JarPath>.containsOnly(vararg entries: String) = toEntries().containsOnly(*entries)
+fun Assert<JarPath>.containsOnly(vararg entries: String) = toEntryNames().containsOnly(*entries)
 
 /** Ensures the JAR contains exactly the specified entries in the exact order. */
-fun Assert<JarPath>.containsExactly(vararg entries: String) = toEntries().containsExactly(*entries)
+fun Assert<JarPath>.containsExactly(vararg entries: String) =
+  toEntryNames().containsExactly(*entries)
 
 fun Assert<JarPath>.classLoader(
   parent: ClassLoader? = null,
@@ -129,6 +132,7 @@ fun <T : AutoCloseable> Assert<T>.useAll(body: Assert<T>.() -> Unit) = all {
   given { it.use(block = {}) }
 }
 
-private fun Assert<JarPath>.toEntries() = transform { actual ->
-  actual.entries().toList().map { it.name }
-}
+fun Assert<JarPath>.toEntries(): Assert<List<JarEntry>> = transform { it.entries().toList() }
+
+private fun Assert<JarPath>.toEntryNames(): Assert<List<String>> =
+  toEntries().transform { entries -> entries.map { it.name } }

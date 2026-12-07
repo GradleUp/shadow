@@ -13,6 +13,7 @@
 - Allow disabling default ProGuard rules in R8 minimization with `R8Spec.useDefaultRules`. ([#2252](https://github.com/GradleUp/shadow/pull/2252))
 - Allow passing classpath files to R8 minimization with `R8Spec.classpath`. ([#2255](https://github.com/GradleUp/shadow/pull/2255))
 - Support shadowed sources JAR. ([#2265](https://github.com/GradleUp/shadow/pull/2265))
+- Honor `AbstractArchiveTask.reproducibleFileTimestamp` from Gradle `9.7.0`. ([#2382](https://github.com/GradleUp/shadow/pull/2382))
 
 ### Changed
 
