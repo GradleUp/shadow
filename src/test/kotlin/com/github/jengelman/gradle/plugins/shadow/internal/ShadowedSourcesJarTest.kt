@@ -339,5 +339,5 @@ private fun generateSourcesJar(
     dependencies = emptyList(),
     relocators = relocators,
     unusedClasses = emptySet(),
-    preserveFileTimestamps = true,
+    isPreserveFileTimestamps = true,
   )

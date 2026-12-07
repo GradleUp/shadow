@@ -39,7 +39,7 @@ class ZipEntryValidationTest {
       output.writeEntry("directory/", unixMode = UnixMode.directory(448))
       output.writeEntry(
         "reproducible",
-        preserveLastModified = false,
+        isPreserveFileTimestamps = false,
         lastModified = requestedTimestamp,
       )
       output.writeEntry("missing-timestamp", lastModified = -1)

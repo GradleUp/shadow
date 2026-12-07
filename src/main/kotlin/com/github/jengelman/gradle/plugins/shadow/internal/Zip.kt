@@ -75,7 +75,7 @@ internal fun File.createZipOutputStream(
 
 internal inline fun ZipOutputStream.writeEntry(
   name: String,
-  preserveLastModified: Boolean = true,
+  isPreserveFileTimestamps: Boolean = true,
   lastModified: Long = -1,
   unixMode: UnixMode? = null,
   write: ZipOutputStream.() -> Unit = {},
@@ -87,7 +87,7 @@ internal inline fun ZipOutputStream.writeEntry(
   val entry =
     ZipEntry(name).apply {
       time =
-        if (preserveLastModified && lastModified >= 0) {
+        if (isPreserveFileTimestamps && lastModified >= 0) {
           lastModified
         } else {
           CONSTANT_TIME_FOR_ZIP_ENTRIES
@@ -109,7 +109,7 @@ internal inline fun ZipOutputStream.writeEntry(
  * permissions from [visitedDirs] when available.
  */
 internal fun ZipOutputStream.writeParentDirectoryEntries(
-  preserveLastModified: Boolean = false,
+  isPreserveFileTimestamps: Boolean = false,
   visitedDirs: Map<String, FileCopyDetails> = emptyMap(),
 ) {
   val entries = entries.map { it.name }
@@ -128,7 +128,7 @@ internal fun ZipOutputStream.writeParentDirectoryEntries(
         }
       writeEntry(
         name = entryName,
-        preserveLastModified = preserveLastModified,
+        isPreserveFileTimestamps = isPreserveFileTimestamps,
         lastModified = lastModified,
         unixMode = unixMode,
       )

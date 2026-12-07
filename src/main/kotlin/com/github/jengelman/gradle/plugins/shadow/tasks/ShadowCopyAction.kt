@@ -84,7 +84,7 @@ internal constructor(
 
         processTransformers(zos)
         zos.writeParentDirectoryEntries(
-          preserveLastModified = isPreserveFileTimestamps,
+          isPreserveFileTimestamps = isPreserveFileTimestamps,
           visitedDirs = visitedDirs,
         )
         checkDuplicateEntries(zos)
@@ -207,7 +207,7 @@ internal constructor(
     private fun FileCopyDetails.writeToZip(entryName: String, bytes: ByteArray? = null) {
       zipOutStr.writeEntry(
         name = entryName,
-        preserveLastModified = isPreserveFileTimestamps,
+        isPreserveFileTimestamps = isPreserveFileTimestamps,
         lastModified = lastModified,
         unixMode = UnixMode.file(permissions.toUnixNumeric()),
       ) {

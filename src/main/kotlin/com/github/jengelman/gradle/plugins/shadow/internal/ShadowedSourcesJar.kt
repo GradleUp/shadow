@@ -20,7 +20,7 @@ internal fun generateSourcesJar(
   dependencies: Iterable<File>,
   relocators: Iterable<Relocator>,
   unusedClasses: Set<String>,
-  preserveFileTimestamps: Boolean,
+  isPreserveFileTimestamps: Boolean,
 ) =
   try {
     zipOutStream.use { zos ->
@@ -38,7 +38,7 @@ internal fun generateSourcesJar(
       visitedFiles.add(manifestEntry)
       zos.writeEntry(
         name = manifestEntry,
-        preserveLastModified = preserveFileTimestamps,
+        isPreserveFileTimestamps = isPreserveFileTimestamps,
         unixMode = UnixMode.file(),
       ) {
         write("Manifest-Version: 1.0\n\n".toByteArray())
@@ -57,7 +57,7 @@ internal fun generateSourcesJar(
         fun writeToZip(entryName: String, lastModified: Long, bytes: ByteArray) {
           zos.writeEntry(
             name = entryName,
-            preserveLastModified = preserveFileTimestamps,
+            isPreserveFileTimestamps = isPreserveFileTimestamps,
             lastModified = lastModified,
             unixMode = UnixMode.file(),
           ) {
