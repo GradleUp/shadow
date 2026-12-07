@@ -264,8 +264,8 @@ class RelocationTest : BasePluginTest() {
   }
 
   @ParameterizedTest
-  @MethodSource("preserveLastModifiedProvider")
-  fun preserveLastModifiedCorrectly(
+  @MethodSource("preserveFileTimestampsProvider")
+  fun preserveFileTimestampsCorrectly(
     enableAutoRelocation: Boolean,
     preserveFileTimestamps: Boolean,
   ) {
@@ -801,7 +801,7 @@ class RelocationTest : BasePluginTest() {
 
   private companion object {
     @JvmStatic
-    fun preserveLastModifiedProvider() =
+    fun preserveFileTimestampsProvider() =
       listOf(
         Arguments.of(false, false),
         Arguments.of(true, false),

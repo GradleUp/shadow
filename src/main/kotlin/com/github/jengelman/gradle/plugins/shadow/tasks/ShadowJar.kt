@@ -846,7 +846,7 @@ public abstract class ShadowJar : Jar() {
       dependencies = includedDependencies.files,
       relocators = relocators.get() + packageRelocators,
       unusedClasses = unusedClasses,
-      preserveFileTimestamps = isPreserveFileTimestamps,
+      isPreserveFileTimestamps = isPreserveFileTimestamps,
     )
   }
 
