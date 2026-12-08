@@ -22,6 +22,7 @@ import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.api.tasks.bundling.AbstractArchiveTask
 import org.gradle.jvm.toolchain.JavaToolchainService
 import org.gradle.util.GradleVersion
 
@@ -76,6 +77,15 @@ internal fun <T : Any> Project.absentProviderCompat(): Provider<T> =
   } else {
     provider { null }
   }
+
+/** TODO: this could be removed after bumping the min Gradle requirement to 9.7 or above. */
+internal val AbstractArchiveTask.reproducibleFileTimestampCompat: Long?
+  get() =
+    if (GradleVersion.current() >= GradleVersion.version("9.7.0")) {
+      reproducibleFileTimestamp.orNull
+    } else {
+      null
+    }
 
 internal fun FileTreeElement.inputStream(): InputStream =
   try {

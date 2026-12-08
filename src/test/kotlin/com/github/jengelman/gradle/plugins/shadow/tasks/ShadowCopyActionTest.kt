@@ -2,11 +2,14 @@ package com.github.jengelman.gradle.plugins.shadow.tasks
 
 import assertk.assertFailure
 import assertk.assertThat
+import assertk.assertions.each
 import assertk.assertions.hasMessage
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isLessThan
 import assertk.assertions.isTrue
+import assertk.assertions.prop
+import com.github.jengelman.gradle.plugins.shadow.internal.computeReproducibleTimestamp
 import com.github.jengelman.gradle.plugins.shadow.internal.createZipOutputStream
 import com.github.jengelman.gradle.plugins.shadow.internal.remapClass
 import com.github.jengelman.gradle.plugins.shadow.relocation.Relocator
@@ -14,10 +17,17 @@ import com.github.jengelman.gradle.plugins.shadow.relocation.SimpleRelocator
 import com.github.jengelman.gradle.plugins.shadow.testkit.JarPath
 import com.github.jengelman.gradle.plugins.shadow.testkit.containsExactly
 import com.github.jengelman.gradle.plugins.shadow.testkit.requireResourceAsPath
+import com.github.jengelman.gradle.plugins.shadow.testkit.toEntries
+import com.github.jengelman.gradle.plugins.shadow.testkit.useAll
+import com.github.jengelman.gradle.plugins.shadow.transformers.AppendingTransformer
+import com.github.jengelman.gradle.plugins.shadow.transformers.ResourceTransformer
 import com.github.jengelman.gradle.plugins.shadow.util.noOpDelegate
+import com.github.jengelman.gradle.plugins.shadow.util.testObjectFactory
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.time.Instant
+import java.util.jar.JarEntry
 import kotlin.io.path.readBytes
 import kotlin.time.Duration
 import kotlin.time.measureTime
@@ -27,6 +37,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.apache.tools.zip.UnixStat
 import org.apache.tools.zip.Zip64RequiredException
+import org.gradle.api.InvalidUserDataException
+import org.gradle.api.file.DuplicatesStrategy
 import org.gradle.api.file.FilePermissions
 import org.gradle.api.file.RelativePath
 import org.gradle.api.internal.file.DefaultFilePermissions
@@ -180,25 +192,100 @@ class ShadowCopyActionTest {
     assertThat(parallelDuration).isLessThan(sequentialDuration * ratio)
   }
 
+  @Test
+  fun reproducibleFileTimestampAppliesToFilesDirectoriesAndTransformers() {
+    val timestamp = Instant.ofEpochSecond(1_248_072_216).toEpochMilli()
+    val expectedTime =
+      computeReproducibleTimestamp(
+        isPreserveFileTimestamps = false,
+        reproducibleFileTimestamp = timestamp,
+      )
+    val transformer =
+      AppendingTransformer(testObjectFactory).apply { resource.set("META-INF/custom.txt") }
+    val zipFile = tempDir.resolve("reproducible.jar")
+    val action =
+      ShadowCopyAction(
+        zipFile = zipFile,
+        transformers = setOf(transformer),
+        isPreserveFileTimestamps = false,
+        reproducibleFileTimestamp = timestamp,
+      )
+
+    action.execute { streamAction ->
+      streamAction.processFile(dummyDetails("com/example/a.txt", "a".toByteArray()))
+      streamAction.processFile(dummyDetails("META-INF/custom.txt", "first".toByteArray()))
+      streamAction.processFile(dummyDetails("META-INF/custom.txt", "second".toByteArray()))
+    }
+
+    assertThat(JarPath(zipFile.toPath())).useAll {
+      containsExactly(
+        "com/example/a.txt",
+        "META-INF/custom.txt",
+        "com/",
+        "com/example/",
+        "META-INF/",
+      )
+      toEntries().each { it.prop(JarEntry::getTime).isEqualTo(expectedTime) }
+    }
+  }
+
+  @Test
+  fun reproducibleFileTimestampFailsImmediatelyOnInvalidConfiguration() {
+    assertFailure {
+        ShadowCopyAction(
+          zipFile = tempDir.resolve("invalid-preserve.jar"),
+          isPreserveFileTimestamps = true,
+          reproducibleFileTimestamp = -1L,
+        )
+      }
+      .isInstanceOf<InvalidUserDataException>()
+      .hasMessage(
+        "The reproducible file timestamp property cannot be used when the preserve file timestamps property is set to true",
+      )
+
+    assertFailure {
+        ShadowCopyAction(
+          zipFile = tempDir.resolve("invalid-max.jar"),
+          isPreserveFileTimestamps = false,
+          reproducibleFileTimestamp = Instant.parse("2100-01-01T00:00:00Z").toEpochMilli(),
+        )
+      }
+      .isInstanceOf<InvalidUserDataException>()
+      .hasMessage(
+        "The reproducible file timestamp 2100-01-01T00:00:00Z is greater than the maximum supported timestamp 2097-11-01T00:00:00Z.",
+      )
+  }
+
   private fun ShadowCopyAction(
     zipFile: File = tempDir.resolve("output.jar"),
     isZip64: Boolean = false,
+    transformers: Set<ResourceTransformer> = emptySet(),
     relocators: Set<Relocator> = emptySet(),
-  ) =
-    ShadowCopyAction(
+    isPreserveFileTimestamps: Boolean = true,
+    reproducibleFileTimestamp: Long? = null,
+  ): ShadowCopyAction {
+    val fixedTimestamp =
+      computeReproducibleTimestamp(
+        isPreserveFileTimestamps = isPreserveFileTimestamps,
+        reproducibleFileTimestamp = reproducibleFileTimestamp,
+      )
+    return ShadowCopyAction(
       zipFile = zipFile,
       zipOutStream =
         zipFile.createZipOutputStream(
           entryCompression = ZipEntryCompression.STORED,
           isZip64 = isZip64,
           encoding = null,
+          fixedTimestamp = fixedTimestamp,
         ),
-      transformers = emptySet(),
+      transformers = transformers,
       relocators = relocators,
       unusedClasses = emptySet(),
-      isPreserveFileTimestamps = true,
+      isPreserveFileTimestamps = isPreserveFileTimestamps,
+      reproducibleFileTimestamp = reproducibleFileTimestamp,
       failOnDuplicateEntries = false,
     )
+  }
 }
 
 private fun dummyDetails(
@@ -222,4 +309,8 @@ private fun dummyDetails(
 
     override fun getPermissions(): FilePermissions =
       DefaultFilePermissions(UnixStat.DEFAULT_FILE_PERM)
+
+    override fun getDuplicatesStrategy(): DuplicatesStrategy = DuplicatesStrategy.INCLUDE
+
+    override fun setDuplicatesStrategy(strategy: DuplicatesStrategy) = Unit
   }

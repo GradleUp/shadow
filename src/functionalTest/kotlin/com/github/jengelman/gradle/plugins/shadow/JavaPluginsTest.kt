@@ -25,6 +25,7 @@ import com.github.jengelman.gradle.plugins.shadow.testkit.getContent
 import com.github.jengelman.gradle.plugins.shadow.testkit.getMainAttr
 import com.github.jengelman.gradle.plugins.shadow.testkit.getStream
 import com.github.jengelman.gradle.plugins.shadow.testkit.runMain
+import com.github.jengelman.gradle.plugins.shadow.testkit.toEntries
 import com.github.jengelman.gradle.plugins.shadow.util.prependText
 import java.nio.file.Path
 import kotlin.io.path.appendText
@@ -639,9 +640,8 @@ class JavaPluginsTest : BasePluginTest() {
     runWithSuccess(shadowJarPath)
 
     assertThat(outputShadowedJar).useAll {
-      transform { actual ->
-          actual.entries().toList().map { it.name }.filter { it.endsWith(".class") }
-        }
+      toEntries()
+        .transform { entries -> entries.map { it.name }.filter { it.endsWith(".class") } }
         .single()
         .isEqualTo("my/plugin/MyPlugin.class")
       transform { it.mainAttrSize }.isEqualTo(1)

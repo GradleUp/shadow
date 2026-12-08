@@ -6,6 +6,7 @@ import java.io.File
 import java.io.InputStream
 import kotlinx.coroutines.runBlocking
 import org.apache.tools.zip.ZipOutputStream
+import org.gradle.api.InvalidUserDataException
 import org.gradle.api.file.FileCollection
 import org.vafer.jdeb.shaded.objectweb.asm.ClassReader
 import org.vafer.jdeb.shaded.objectweb.asm.ClassVisitor
@@ -21,7 +22,19 @@ internal fun generateSourcesJar(
   relocators: Iterable<Relocator>,
   unusedClasses: Set<String>,
   isPreserveFileTimestamps: Boolean,
-) =
+  reproducibleFileTimestamp: Long? = null,
+) {
+  val fixedTimestamp =
+    try {
+      computeReproducibleTimestamp(
+        isPreserveFileTimestamps = isPreserveFileTimestamps,
+        reproducibleFileTimestamp = reproducibleFileTimestamp,
+      )
+    } catch (e: InvalidUserDataException) {
+      zipOutStream.close()
+      sourcesJarFile.delete()
+      throw e
+    }
   try {
     zipOutStream.use { zos ->
       val sourcesJars = includedSourcesJars.filter { it.exists() && it.isFile }.sortedBy { it.path }
@@ -39,6 +52,7 @@ internal fun generateSourcesJar(
       zos.writeEntry(
         name = manifestEntry,
         isPreserveFileTimestamps = isPreserveFileTimestamps,
+        fixedTimestamp = fixedTimestamp,
         unixMode = UnixMode.file(),
       ) {
         write("Manifest-Version: 1.0\n\n".toByteArray())
@@ -58,6 +72,7 @@ internal fun generateSourcesJar(
           zos.writeEntry(
             name = entryName,
             isPreserveFileTimestamps = isPreserveFileTimestamps,
+            fixedTimestamp = fixedTimestamp,
             lastModified = lastModified,
             unixMode = UnixMode.file(),
           ) {
@@ -124,12 +139,16 @@ internal fun generateSourcesJar(
         parallelWriter.flush()
       }
 
-      zos.writeParentDirectoryEntries()
+      zos.writeParentDirectoryEntries(
+        isPreserveFileTimestamps = isPreserveFileTimestamps,
+        fixedTimestamp = fixedTimestamp,
+      )
     }
   } catch (e: Exception) {
     sourcesJarFile.delete()
     gradleError("Could not create shadowed sources JAR '$sourcesJarFile'.", e)
   }
+}
 
 internal fun isUnused(
   canonicalPath: String,

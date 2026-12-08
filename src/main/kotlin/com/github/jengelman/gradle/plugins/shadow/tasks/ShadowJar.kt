@@ -9,6 +9,7 @@ import com.github.jengelman.gradle.plugins.shadow.internal.DefaultInheritManifes
 import com.github.jengelman.gradle.plugins.shadow.internal.DefaultMinimizeSpec
 import com.github.jengelman.gradle.plugins.shadow.internal.absentProviderCompat
 import com.github.jengelman.gradle.plugins.shadow.internal.classPathAttributeKey
+import com.github.jengelman.gradle.plugins.shadow.internal.computeReproducibleTimestamp
 import com.github.jengelman.gradle.plugins.shadow.internal.createZipOutputStream
 import com.github.jengelman.gradle.plugins.shadow.internal.fileCollection
 import com.github.jengelman.gradle.plugins.shadow.internal.fileProperty
@@ -22,6 +23,7 @@ import com.github.jengelman.gradle.plugins.shadow.internal.mainClassAttributeKey
 import com.github.jengelman.gradle.plugins.shadow.internal.minimizeWithR8
 import com.github.jengelman.gradle.plugins.shadow.internal.multiReleaseAttributeKey
 import com.github.jengelman.gradle.plugins.shadow.internal.property
+import com.github.jengelman.gradle.plugins.shadow.internal.reproducibleFileTimestampCompat
 import com.github.jengelman.gradle.plugins.shadow.internal.setProperty
 import com.github.jengelman.gradle.plugins.shadow.internal.sourceSets
 import com.github.jengelman.gradle.plugins.shadow.internal.useZip
@@ -640,6 +642,12 @@ public abstract class ShadowJar : Jar() {
           set
         }
       }
+    val reproducibleFileTimestamp = reproducibleFileTimestampCompat
+    val fixedTimestamp =
+      computeReproducibleTimestamp(
+        isPreserveFileTimestamps = isPreserveFileTimestamps,
+        reproducibleFileTimestamp = reproducibleFileTimestamp,
+      )
     val zipFile = archiveFile.get().asFile
     val zipOutStream =
       try {
@@ -653,6 +661,7 @@ public abstract class ShadowJar : Jar() {
             },
           isZip64 = isZip64,
           encoding = metadataCharset,
+          fixedTimestamp = fixedTimestamp,
         )
       } catch (e: Exception) {
         throw IOException("Unable to create ZIP output stream for file $zipFile.", e)
@@ -665,6 +674,7 @@ public abstract class ShadowJar : Jar() {
       relocators = relocators.get() + packageRelocators,
       unusedClasses = unusedClasses,
       isPreserveFileTimestamps = isPreserveFileTimestamps,
+      reproducibleFileTimestamp = reproducibleFileTimestamp,
       failOnDuplicateEntries = failOnDuplicateEntries.get(),
     )
   }
@@ -831,6 +841,12 @@ public abstract class ShadowJar : Jar() {
 
   private fun generateShadowedSourcesJar() {
     if (!generateSourcesJar.get() || !archiveSourcesFile.isPresent) return
+    val reproducibleFileTimestamp = reproducibleFileTimestampCompat
+    val fixedTimestamp =
+      computeReproducibleTimestamp(
+        isPreserveFileTimestamps = isPreserveFileTimestamps,
+        reproducibleFileTimestamp = reproducibleFileTimestamp,
+      )
     val sourcesJarFile = archiveSourcesFile.get().asFile.apply { parentFile?.mkdirs() }
     generateSourcesJar(
       sourcesJarFile = sourcesJarFile,
@@ -839,6 +855,7 @@ public abstract class ShadowJar : Jar() {
           entryCompression = entryCompression,
           isZip64 = isZip64,
           encoding = metadataCharset,
+          fixedTimestamp = fixedTimestamp,
         ),
       sourceSetsSourceDirs = sourceSetsSourceDirs,
       includedSourcesJars = includedSourcesJars.files,
@@ -847,6 +864,7 @@ public abstract class ShadowJar : Jar() {
       relocators = relocators.get() + packageRelocators,
       unusedClasses = unusedClasses,
       isPreserveFileTimestamps = isPreserveFileTimestamps,
+      reproducibleFileTimestamp = reproducibleFileTimestamp,
     )
   }
 

@@ -5,16 +5,24 @@ import assertk.assertThat
 import assertk.assertions.hasMessage
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
+import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import com.github.jengelman.gradle.plugins.shadow.util.zipOutputStream
 import java.io.ByteArrayOutputStream
 import java.nio.file.Path
+import java.time.Instant
+import java.util.Calendar
+import java.util.GregorianCalendar
 import java.util.Properties
+import java.util.TimeZone
 import java.util.zip.ZipInputStream
+import kotlin.io.path.readBytes
 import org.apache.tools.zip.UnixStat
 import org.apache.tools.zip.ZipFile
 import org.apache.tools.zip.ZipOutputStream
 import org.gradle.api.GradleException
+import org.gradle.api.InvalidUserDataException
+import org.gradle.api.tasks.bundling.ZipEntryCompression
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
@@ -121,6 +129,123 @@ class ZipEntryValidationTest {
         }
         .isInstanceOf<GradleException>()
         .hasMessage("Malicious ZIP entry containing path traversal sequence: $name")
+    }
+  }
+
+  @Test
+  fun computeReproducibleTimestampValidatesInputs() {
+    assertThat(
+        computeReproducibleTimestamp(
+          isPreserveFileTimestamps = true,
+          reproducibleFileTimestamp = null,
+        ),
+      )
+      .isNull()
+
+    assertFailure {
+        computeReproducibleTimestamp(
+          isPreserveFileTimestamps = true,
+          reproducibleFileTimestamp = 1_248_072_216_000L,
+        )
+      }
+      .isInstanceOf<InvalidUserDataException>()
+      .hasMessage(
+        "The reproducible file timestamp property cannot be used when the preserve file timestamps property is set to true",
+      )
+
+    // -1L is a valid epoch millisecond (1969-12-31T23:59:59.999Z), not an absent sentinel.
+    assertFailure {
+        computeReproducibleTimestamp(
+          isPreserveFileTimestamps = true,
+          reproducibleFileTimestamp = -1L,
+        )
+      }
+      .isInstanceOf<InvalidUserDataException>()
+      .hasMessage(
+        "The reproducible file timestamp property cannot be used when the preserve file timestamps property is set to true",
+      )
+
+    // Exact maximum is allowed.
+    computeReproducibleTimestamp(
+      isPreserveFileTimestamps = false,
+      reproducibleFileTimestamp = MAXIMUM_TIME_FOR_ZIP_ENTRIES_UTC,
+    )
+
+    val aboveMax = Instant.parse("2100-01-01T00:00:00Z").toEpochMilli()
+    assertFailure {
+        computeReproducibleTimestamp(
+          isPreserveFileTimestamps = false,
+          reproducibleFileTimestamp = aboveMax,
+        )
+      }
+      .isInstanceOf<InvalidUserDataException>()
+      .hasMessage(
+        "The reproducible file timestamp 2100-01-01T00:00:00Z is greater than the maximum supported timestamp 2097-11-01T00:00:00Z.",
+      )
+  }
+
+  @Test
+  fun reproducibleFileTimestampJustAfterDstTransitionIsTimezoneIndependent(@TempDir tempDir: Path) {
+    // 2009-03-29T01:30:00Z is 30 minutes after the Europe/Paris DST transition at
+    // 2009-03-29T01:00:00Z.
+    val timestamp = Instant.ofEpochSecond(1_238_290_200).toEpochMilli()
+    val utcZip = tempDir.resolve("utc.zip")
+    val parisZip = tempDir.resolve("paris.zip")
+
+    writeSingleEntryZipInTimeZone(utcZip, timestamp, "UTC")
+    writeSingleEntryZipInTimeZone(parisZip, timestamp, "Europe/Paris")
+
+    assertThat(utcZip.readBytes()).isEqualTo(parisZip.readBytes())
+  }
+
+  @Test
+  fun reproducibleFileTimestampBelowZipMinimumIsClampedAndTimezoneIndependent(
+    @TempDir tempDir: Path,
+  ) {
+    for (timestamp in listOf(Instant.parse("1979-06-01T00:00:00Z").toEpochMilli(), -1L)) {
+      val utcZip = tempDir.resolve("utc-$timestamp.zip")
+      val parisZip = tempDir.resolve("paris-$timestamp.zip")
+
+      writeSingleEntryZipInTimeZone(utcZip, timestamp, "UTC")
+      writeSingleEntryZipInTimeZone(parisZip, timestamp, "Europe/Paris")
+
+      assertThat(utcZip.readBytes()).isEqualTo(parisZip.readBytes())
+      ZipFile(utcZip.toFile()).use { zip ->
+        assertThat(zip.getEntry("file.txt").time)
+          .isEqualTo(GregorianCalendar(1980, Calendar.FEBRUARY, 1, 0, 0, 0).timeInMillis)
+      }
+    }
+  }
+
+  private fun writeSingleEntryZipInTimeZone(zipPath: Path, timestamp: Long, timeZoneId: String) {
+    val originalTimeZone = TimeZone.getDefault()
+    try {
+      TimeZone.setDefault(TimeZone.getTimeZone(timeZoneId))
+      val fixedTimestamp =
+        computeReproducibleTimestamp(
+          isPreserveFileTimestamps = false,
+          reproducibleFileTimestamp = timestamp,
+        )
+      zipPath
+        .toFile()
+        .createZipOutputStream(
+          entryCompression = ZipEntryCompression.STORED,
+          isZip64 = false,
+          encoding = "UTF-8",
+          fixedTimestamp = fixedTimestamp,
+        )
+        .use { zos ->
+          zos.writeEntry(
+            name = "file.txt",
+            isPreserveFileTimestamps = false,
+            fixedTimestamp = fixedTimestamp,
+            unixMode = UnixMode.file(),
+          ) {
+            write("contents".toByteArray())
+          }
+        }
+    } finally {
+      TimeZone.setDefault(originalTimeZone)
     }
   }
 }

@@ -6,6 +6,7 @@ package com.github.jengelman.gradle.plugins.shadow.tasks
 
 import com.github.jengelman.gradle.plugins.shadow.internal.OrderedParallelWriter
 import com.github.jengelman.gradle.plugins.shadow.internal.UnixMode
+import com.github.jengelman.gradle.plugins.shadow.internal.computeReproducibleTimestamp
 import com.github.jengelman.gradle.plugins.shadow.internal.entries
 import com.github.jengelman.gradle.plugins.shadow.internal.gradleError
 import com.github.jengelman.gradle.plugins.shadow.internal.inputStream
@@ -42,9 +43,16 @@ internal constructor(
   private val transformers: Set<ResourceTransformer>,
   private val relocators: Set<Relocator>,
   private val unusedClasses: Set<String>,
+  reproducibleFileTimestamp: Long? = null,
   private val isPreserveFileTimestamps: Boolean,
   private val failOnDuplicateEntries: Boolean,
 ) : CopyAction {
+  private val fixedTimestamp: Long? =
+    computeReproducibleTimestamp(
+      isPreserveFileTimestamps = isPreserveFileTimestamps,
+      reproducibleFileTimestamp = reproducibleFileTimestamp,
+    )
+
   @Suppress("unused") // For binary compatibility.
   public constructor(
     zipFile: File,
@@ -68,6 +76,7 @@ internal constructor(
     relocators = relocators,
     unusedClasses = unusedClasses,
     isPreserveFileTimestamps = preserveFileTimestamps,
+    reproducibleFileTimestamp = null,
     failOnDuplicateEntries = failOnDuplicateEntries,
   )
 
@@ -85,6 +94,7 @@ internal constructor(
         processTransformers(zos)
         zos.writeParentDirectoryEntries(
           isPreserveFileTimestamps = isPreserveFileTimestamps,
+          fixedTimestamp = fixedTimestamp,
           visitedDirs = visitedDirs,
         )
         checkDuplicateEntries(zos)
@@ -208,6 +218,7 @@ internal constructor(
       zipOutStr.writeEntry(
         name = entryName,
         isPreserveFileTimestamps = isPreserveFileTimestamps,
+        fixedTimestamp = fixedTimestamp,
         lastModified = lastModified,
         unixMode = UnixMode.file(permissions.toUnixNumeric()),
       ) {
