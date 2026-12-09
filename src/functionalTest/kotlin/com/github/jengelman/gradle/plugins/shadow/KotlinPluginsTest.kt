@@ -11,7 +11,6 @@ import com.github.jengelman.gradle.plugins.shadow.testkit.classLoader
 import com.github.jengelman.gradle.plugins.shadow.testkit.containsAtLeast
 import com.github.jengelman.gradle.plugins.shadow.testkit.containsOnly
 import com.github.jengelman.gradle.plugins.shadow.testkit.getMainAttr
-import com.github.jengelman.gradle.plugins.shadow.testkit.isDokkaIssue4600
 import com.github.jengelman.gradle.plugins.shadow.testkit.loadClass
 import com.github.jengelman.gradle.plugins.shadow.util.JvmLang
 import kotlin.io.path.appendText
@@ -332,15 +331,7 @@ class KotlinPluginsTest : BasePluginTest() {
         .trimMargin(),
     )
 
-    try {
-      runWithSuccess("dokkaGenerateHtml")
-    } catch (t: Throwable) {
-      if (t.stackTraceToString().isDokkaIssue4600) {
-        // Do nothing.
-      } else {
-        throw t
-      }
-    }
+    runWithSuccess("dokkaGenerateHtml")
 
     val dokkaDir = projectRoot.resolve("build/dokka/html")
     val dokkaFiles = dokkaDir.walk().map { it.relativeTo(dokkaDir).invariantSeparatorsPathString }
