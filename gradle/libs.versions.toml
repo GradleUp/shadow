@@ -1,6 +1,6 @@
 [versions]
 minGradle = "9.4.0"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 moshi = "1.15.2"
 pluginPublish = "2.2.1"
 dokka = "2.3.0"
