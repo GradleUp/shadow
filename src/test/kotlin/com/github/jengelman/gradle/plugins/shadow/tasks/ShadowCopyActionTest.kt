@@ -1,10 +1,13 @@
 package com.github.jengelman.gradle.plugins.shadow.tasks
 
+import assertk.all
 import assertk.assertFailure
 import assertk.assertThat
+import assertk.assertions.contains
 import assertk.assertions.each
 import assertk.assertions.hasMessage
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isLessThan
 import assertk.assertions.isTrue
@@ -153,6 +156,34 @@ class ShadowCopyActionTest {
     JarPath(zipFile.toPath()).use {
       assertThat(it).containsExactly(*expectedEntries.toTypedArray())
     }
+  }
+
+  @Test
+  fun attributesParallelRemappingErrorToFailingEntry() {
+    val zipFile = tempDir.resolve("output.jar")
+    val action =
+      ShadowCopyAction(
+        zipFile = zipFile,
+        relocators = setOf(SimpleRelocator("com.example", "relocated.example")),
+      )
+
+    val validBytes = requireResourceAsPath(classEntry).readBytes()
+    val corruptBytes = byteArrayOf(0xCA.toByte(), 0xFE.toByte(), 0xBA.toByte())
+    val stream = CopyActionProcessingStream { streamAction ->
+      streamAction.processFile(dummyDetails("com/example/BadClass.class", corruptBytes))
+      // Submit enough valid classes to trigger sliding-window eviction of BadClass.class.
+      for (i in 1..150) {
+        streamAction.processFile(dummyDetails("com/example/Class$i.class", validBytes))
+      }
+    }
+
+    assertFailure { action.execute(stream) }
+      .prop(Throwable::stackTraceToString)
+      .all {
+        contains("Could not add file 'com/example/BadClass.class' to ZIP '$zipFile'.")
+        contains("Error in ASM processing class com/example/BadClass.class")
+        transform { it.contains("Could not add file 'com/example/Class") }.isFalse()
+      }
   }
 
   @Test
@@ -313,4 +344,6 @@ private fun dummyDetails(
     override fun getDuplicatesStrategy(): DuplicatesStrategy = DuplicatesStrategy.INCLUDE
 
     override fun setDuplicatesStrategy(strategy: DuplicatesStrategy) = Unit
+
+    override fun toString(): String = "file '$path'"
   }

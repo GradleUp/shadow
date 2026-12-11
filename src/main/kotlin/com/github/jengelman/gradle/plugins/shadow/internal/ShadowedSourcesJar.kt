@@ -37,7 +37,10 @@ internal fun generateSourcesJar(
     }
   try {
     zipOutStream.use { zos ->
-      val sourcesJars = includedSourcesJars.filter { it.exists() && it.isFile }.sortedBy { it.path }
+      val sourcesJars =
+        includedSourcesJars
+          .filter { it.exists() && it.isFile }
+          .sortedWith(compareBy(File::getName, File::invariantSeparatorsPath))
 
       val visitedFiles = mutableSetOf<String>()
       val sourceToClasses =

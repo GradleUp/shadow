@@ -42,7 +42,7 @@ public abstract class ShadowKmpPlugin : Plugin<Project> {
         task.generateSourcesJar.flatMap { generate ->
           if (generate) {
             kotlinJvmMain.map {
-              it.allKotlinSourceSets.map { ss -> ss.kotlin }
+              it.allKotlinSourceSets.flatMap { ss -> listOf(ss.kotlin, ss.resources) }
             }
           } else {
             provider { emptySet() }
