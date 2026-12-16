@@ -4,6 +4,7 @@ import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.containsOnly
 import assertk.assertions.hasMessage
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isInstanceOf
@@ -83,24 +84,29 @@ class DeduplicatingResourceTransformerTest :
       val pathInfosMultipleContents = sources.getValue("multiple-contents")
       assertThat(pathInfosMultipleContents.failOnDuplicateContent).isEqualTo(exclusionCheck)
       assertThat(pathInfosMultipleContents.uniqueContentCount()).isEqualTo(2)
-      assertThat(pathInfosMultipleContents.filesPerHash)
-        .containsOnly(hash1 to listOf(file1, file2), hash3 to listOf(file3))
+      assertThat(pathInfosMultipleContents.sourcesPerHash)
+        .containsOnly(
+          hash1 to listOf(file1.toString(), file2.toString()),
+          hash3 to listOf(file3.toString()),
+        )
 
       val pathInfosSingleSource = sources.getValue("single-source")
       assertThat(pathInfosSingleSource.failOnDuplicateContent).isTrue()
       assertThat(pathInfosSingleSource.uniqueContentCount()).isEqualTo(1)
-      assertThat(pathInfosSingleSource.filesPerHash).containsOnly(hash1 to listOf(file1))
+      assertThat(pathInfosSingleSource.sourcesPerHash)
+        .containsOnly(hash1 to listOf(file1.toString()))
 
       val pathInfosSameContentTwice = sources.getValue("same-content-twice")
       assertThat(pathInfosSameContentTwice.failOnDuplicateContent).isTrue()
       assertThat(pathInfosSameContentTwice.uniqueContentCount()).isEqualTo(1)
-      assertThat(pathInfosSameContentTwice.filesPerHash).containsOnly(hash1 to listOf(file1, file2))
+      assertThat(pathInfosSameContentTwice.sourcesPerHash)
+        .containsOnly(hash1 to listOf(file1.toString(), file2.toString()))
 
       val pathInfosDifferingContent2 = sources.getValue("differing-content-2")
       assertThat(pathInfosDifferingContent2.failOnDuplicateContent).isTrue()
       assertThat(pathInfosDifferingContent2.uniqueContentCount()).isEqualTo(2)
-      assertThat(pathInfosDifferingContent2.filesPerHash)
-        .containsOnly(hash1 to listOf(file1), hash3 to listOf(file3))
+      assertThat(pathInfosDifferingContent2.sourcesPerHash)
+        .containsOnly(hash1 to listOf(file1.toString()), hash3 to listOf(file3.toString()))
 
       if (exclusionCheck) {
         assertThat(duplicateContentViolations())
@@ -136,8 +142,6 @@ class DeduplicatingResourceTransformerTest :
           """
             .trimMargin(),
         )
+      assertThat(sources).isEmpty()
     }
 }
-
-private val DeduplicatingResourceTransformer.PathInfos.filesPerHash
-  get() = elementsPerHash.mapValues { (_, elements) -> elements.map { it.file } }

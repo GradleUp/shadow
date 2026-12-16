@@ -49,11 +49,11 @@ class ProGuardFilesResourceTransformerTest : BaseTransformerTest() {
           """
           |-keep class com.example.Client
           |-keep class com.example.Server
-          """
+          |"""
             .trimMargin(),
         )
-      getContent("META-INF/proguard/client.pro").isEqualTo("-dontwarn com.example.client.**")
-      getContent("META-INF/proguard/server.pro").isEqualTo("-dontwarn com.example.server.**")
+      getContent("META-INF/proguard/client.pro").isEqualTo("-dontwarn com.example.client.**\n")
+      getContent("META-INF/proguard/server.pro").isEqualTo("-dontwarn com.example.server.**\n")
     }
   }
 
@@ -126,7 +126,7 @@ class ProGuardFilesResourceTransformerTest : BaseTransformerTest() {
           |-keep class relocated.foo.?Driver
           |# Extension rules
           |-keep class relocated.bar.BarDriver
-          """
+          |"""
             .trimMargin(),
         )
       classLoader {

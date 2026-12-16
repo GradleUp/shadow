@@ -5,7 +5,6 @@ import javax.inject.Inject
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.ResolvedDependency
-import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.attributes.Category
 import org.gradle.api.attributes.DocsType
 import org.gradle.api.file.FileCollection
@@ -47,18 +46,17 @@ constructor(
       excludedDependencies = excludes,
     )
 
+    val includedModules =
+      includes.mapTo(mutableSetOf()) { dep ->
+        Triple(dep.moduleGroup, dep.moduleName, dep.moduleVersion)
+      }
     val includedComponentIds =
-      configuration.incoming.resolutionResult.allDependencies
-        .filterIsInstance<ResolvedDependencyResult>()
-        .filter { dep ->
-          includes.any { inc ->
-            inc.moduleGroup == dep.selected.moduleVersion?.group &&
-              inc.moduleName == dep.selected.moduleVersion?.name &&
-              inc.moduleVersion == dep.selected.moduleVersion?.version
-          }
+      configuration.incoming.resolutionResult.allComponents
+        .filter { component ->
+          val mv = component.moduleVersion ?: return@filter false
+          Triple(mv.group, mv.name, mv.version) in includedModules
         }
-        .map { it.selected.id }
-        .toSet()
+        .mapTo(mutableSetOf()) { it.id }
 
     return configuration.incoming
       .artifactView { view ->

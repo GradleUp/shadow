@@ -73,7 +73,8 @@ public open class DeduplicatingResourceTransformer(
     checkDupStrategy(flag, element)
 
     val pathInfos = sources.computeIfAbsent(element.path) { PathInfos(flag) }
-    val retainInOutput = pathInfos.addElement(hash, element)
+    // Formats as `file '<path>'` for local files or `zip entry '<jar>!<entry>'`.
+    val retainInOutput = pathInfos.addSource(hash, element.toString())
 
     return !retainInOutput
   }
@@ -81,25 +82,27 @@ public open class DeduplicatingResourceTransformer(
   override fun hasTransformedResource(): Boolean = true
 
   override fun modifyOutputStream(os: ZipOutputStream, preserveFileTimestamps: Boolean) {
-    val duplicatePaths = duplicateContentViolations()
+    try {
+      val duplicatePaths = duplicateContentViolations()
 
-    if (duplicatePaths.isNotEmpty()) {
-      val message = buildString {
-        append(
-          "Found ${duplicatePaths.size} path duplicate(s) with different content in the shadowed JAR:\n",
-        )
-        duplicatePaths.forEach { (path, infos) ->
-          append("  * $path\n")
-          infos.elementsPerHash.forEach { (hash, elements) ->
-            elements.forEach { element ->
-              // Formats as `file '<path>'` for local files or `zip entry '<jar>!<entry>'`.
-              val filePath = element.toString()
-              append("    * $filePath (SHA256: $hash)\n")
+      if (duplicatePaths.isNotEmpty()) {
+        val message = buildString {
+          append(
+            "Found ${duplicatePaths.size} path duplicate(s) with different content in the shadowed JAR:\n",
+          )
+          duplicatePaths.forEach { (path, infos) ->
+            append("  * $path\n")
+            infos.sourcesPerHash.forEach { (hash, sourcePaths) ->
+              sourcePaths.forEach { filePath ->
+                append("    * $filePath (SHA256: $hash)\n")
+              }
             }
           }
         }
+        gradleError(message)
       }
-      gradleError(message)
+    } finally {
+      sources.clear()
     }
   }
 
@@ -109,13 +112,13 @@ public open class DeduplicatingResourceTransformer(
     }
 
   internal data class PathInfos(val failOnDuplicateContent: Boolean) {
-    val elementsPerHash = mutableMapOf<String, MutableList<FileTreeElement>>()
+    val sourcesPerHash = mutableMapOf<String, MutableList<String>>()
 
-    fun uniqueContentCount() = elementsPerHash.size
+    fun uniqueContentCount() = sourcesPerHash.size
 
-    fun addElement(hash: String, element: FileTreeElement): Boolean {
-      val new = hash !in elementsPerHash
-      elementsPerHash.getOrPut(hash) { mutableListOf() }.add(element)
+    fun addSource(hash: String, source: String): Boolean {
+      val new = hash !in sourcesPerHash
+      sourcesPerHash.getOrPut(hash) { mutableListOf() }.add(source)
       return new
     }
   }

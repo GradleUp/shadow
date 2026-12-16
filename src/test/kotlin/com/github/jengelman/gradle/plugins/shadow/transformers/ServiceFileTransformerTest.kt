@@ -6,6 +6,7 @@ import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import com.github.jengelman.gradle.plugins.shadow.relocation.SimpleRelocator
 import com.github.jengelman.gradle.plugins.shadow.testkit.JarPath
+import com.github.jengelman.gradle.plugins.shadow.testkit.containsExactly
 import com.github.jengelman.gradle.plugins.shadow.testkit.getContent
 import com.github.jengelman.gradle.plugins.shadow.util.zipOutputStream
 import org.junit.jupiter.api.Test
@@ -129,6 +130,30 @@ class ServiceFileTransformerTest : BaseTransformerTest<ServiceFileTransformer>()
 
       val transformedContent = JarPath(tempJar).use { it.getContent(contentResource) }
       assertThat(transformedContent).isEqualTo("borg.foo.Service\norg.blah.Service\n")
+    }
+
+  @Test
+  fun writesSortedEntriesAndKeepsEmptyServiceFileEmpty() =
+    with(transformer) {
+      transform(textContext("META-INF/services/com.example.Zeta", "com.example.ZetaImpl"))
+      transform(textContext("META-INF/services/com.example.Empty", ""))
+      transform(textContext("META-INF/services/com.example.Alpha", "com.example.AlphaImpl"))
+
+      tempJar.zipOutputStream().use { zos -> modifyOutputStream(zos, false) }
+
+      JarPath(tempJar).use { jarPath ->
+        assertThat(jarPath)
+          .containsExactly(
+            "META-INF/services/com.example.Alpha",
+            "META-INF/services/com.example.Empty",
+            "META-INF/services/com.example.Zeta",
+          )
+        assertThat(jarPath.getContent("META-INF/services/com.example.Alpha"))
+          .isEqualTo("com.example.AlphaImpl\n")
+        assertThat(jarPath.getContent("META-INF/services/com.example.Empty")).isEqualTo("")
+        assertThat(jarPath.getContent("META-INF/services/com.example.Zeta"))
+          .isEqualTo("com.example.ZetaImpl\n")
+      }
     }
 
   private companion object {

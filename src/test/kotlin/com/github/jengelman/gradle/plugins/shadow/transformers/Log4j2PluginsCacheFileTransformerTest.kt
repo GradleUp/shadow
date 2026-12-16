@@ -68,6 +68,22 @@ class Log4j2PluginsCacheFileTransformerTest :
         .isEqualTo("new.location.org.apache.logging.log4j.core.lookup.DateLookup")
     }
 
+  @Test
+  fun clearsRelocatorsAfterModifyOutputStream() =
+    with(transformer) {
+      val relocator = SimpleRelocator("org.apache.logging", "new.location.org.apache.logging")
+      transform(context(relocator))
+      transform(context(relocator))
+      transformToJar().close()
+
+      // A subsequent run without relocators must not retain relocators from the previous run.
+      transform(context())
+      val cache = loadPluginCache(transformToJar().use { it.getBytes(PLUGIN_CACHE_FILE) })
+
+      assertThat(cache.getCategory("lookup")["date"]?.className)
+        .isEqualTo("org.apache.logging.log4j.core.lookup.DateLookup")
+    }
+
   @Test // #427
   fun transformAndModifyOutputStream() =
     with(transformer) {

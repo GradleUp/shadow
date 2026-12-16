@@ -2,6 +2,7 @@ package com.github.jengelman.gradle.plugins.shadow.internal
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 
@@ -16,14 +17,30 @@ import kotlinx.coroutines.runBlocking
 internal class OrderedParallelWriter(private val scope: CoroutineScope) {
   private val pendingWrites = ArrayDeque<() -> Unit>()
 
+  @OptIn(ExperimentalCoroutinesApi::class)
   fun submit(compute: () -> ByteArray, write: (ByteArray) -> Unit) {
     val deferredBytes = scope.async(Dispatchers.Default) { compute() }
-    enqueue { write(runBlocking { deferredBytes.await() }) }
+    enqueue {
+      val bytes =
+        if (deferredBytes.isCompleted) {
+          deferredBytes.getCompleted()
+        } else {
+          runBlocking { deferredBytes.await() }
+        }
+      write(bytes)
+    }
   }
 
-  /** Queues [write] in submission order. It runs on the caller thread when its turn comes. */
+  /**
+   * Runs [write] immediately on the caller thread if no writes are queued, or queues it in
+   * submission order otherwise.
+   */
   fun submitDirect(write: () -> Unit) {
-    enqueue(write)
+    if (pendingWrites.isEmpty()) {
+      write()
+    } else {
+      enqueue(write)
+    }
   }
 
   fun flush() {

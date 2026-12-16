@@ -31,7 +31,7 @@ constructor(
   patternSet: PatternSet =
     PatternSet().include(SERVICES_PATTERN).exclude(PATH_LEGACY_GROOVY_EXTENSION_MODULE_DESCRIPTOR),
 ) : PatternFilterableResourceTransformer(patternSet = patternSet) {
-  @get:Internal internal val serviceEntries = mutableMapOf<String, MutableSet<String>>()
+  @get:Internal internal val serviceEntries = sortedMapOf<String, MutableSet<String>>()
 
   @get:Internal // No need to mark this as an input as `getIncludes` is already marked as `@Input`.
   public open var path: String = SERVICES_PATH
@@ -60,7 +60,9 @@ constructor(
   override fun modifyOutputStream(os: ZipOutputStream, preserveFileTimestamps: Boolean) {
     serviceEntries.forEach { (path, data) ->
       os.writeEntry(path, preserveFileTimestamps) {
-        write(data.joinToString(separator = "\n", postfix = "\n").toByteArray())
+        val content =
+          if (data.isEmpty()) "" else data.joinToString(separator = "\n", postfix = "\n")
+        write(content.toByteArray())
       }
     }
   }

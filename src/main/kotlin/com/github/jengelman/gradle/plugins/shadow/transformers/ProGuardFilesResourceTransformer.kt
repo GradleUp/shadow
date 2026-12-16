@@ -22,7 +22,7 @@ public open class ProGuardFilesResourceTransformer
 @JvmOverloads
 constructor(patternSet: PatternSet = PatternSet().include("META-INF/proguard/**")) :
   PatternFilterableResourceTransformer(patternSet = patternSet) {
-  @get:Internal internal val proGuardEntries = mutableMapOf<String, MutableList<String>>()
+  @get:Internal internal val proGuardEntries = sortedMapOf<String, MutableList<String>>()
 
   override fun canTransformResource(element: FileTreeElement): Boolean {
     return super.canTransformResource(element).also { flag -> checkDupStrategy(flag, element) }
@@ -44,7 +44,8 @@ constructor(patternSet: PatternSet = PatternSet().include("META-INF/proguard/**"
   override fun modifyOutputStream(os: ZipOutputStream, preserveFileTimestamps: Boolean) {
     proGuardEntries.forEach { (path, lines) ->
       os.writeEntry(path, preserveFileTimestamps) {
-        write(lines.joinToString("\n").toByteArray())
+        val content = if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n")
+        write(content.toByteArray())
       }
     }
   }

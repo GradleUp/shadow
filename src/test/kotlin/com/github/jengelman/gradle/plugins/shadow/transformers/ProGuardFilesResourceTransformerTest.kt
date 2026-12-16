@@ -6,6 +6,7 @@ import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import com.github.jengelman.gradle.plugins.shadow.relocation.SimpleRelocator
 import com.github.jengelman.gradle.plugins.shadow.testkit.JarPath
+import com.github.jengelman.gradle.plugins.shadow.testkit.containsExactly
 import com.github.jengelman.gradle.plugins.shadow.testkit.getContent
 import com.github.jengelman.gradle.plugins.shadow.transformers.ProGuardFilesResourceTransformer.Companion.relocateRuleLine
 import com.github.jengelman.gradle.plugins.shadow.util.zipOutputStream
@@ -88,6 +89,11 @@ class ProGuardFilesResourceTransformerTest :
       tempJar.zipOutputStream().use { zos -> modifyOutputStream(zos, false) }
 
       JarPath(tempJar).use { jarPath ->
+        assertThat(jarPath)
+          .containsExactly(
+            "META-INF/proguard/client.pro",
+            "META-INF/proguard/rules.pro",
+          )
         assertThat(jarPath.getContent("META-INF/proguard/rules.pro"))
           .isEqualTo(
             $$"""
@@ -98,7 +104,7 @@ class ProGuardFilesResourceTransformerTest :
             |# File 1 from dependency B (same filename as File 1)
             |-keep class shaded.com.foo.Baz
             |-dontwarn shaded.com.foo.internal.*
-            """
+            |"""
               .trimMargin(),
           )
         assertThat(jarPath.getContent("META-INF/proguard/client.pro"))
@@ -107,7 +113,7 @@ class ProGuardFilesResourceTransformerTest :
             |# File 2 from dependency A (different filename)
             |-dontwarn shaded.com.foo.**
             |-keep class shaded.com.foo.Test? { @shaded.com.foo.MyAnnotation <fields>; }
-            """
+            |"""
               .trimMargin(),
           )
       }
